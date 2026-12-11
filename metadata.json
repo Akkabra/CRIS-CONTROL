@@ -1,0 +1,6 @@
+{
+  "name": "Cris Control Medicamentos",
+  "description": "Aplicación familiar para coordinar y registrar los medicamentos, curaciones y evolución de Cristopher en tiempo real entre papá y mamá.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
