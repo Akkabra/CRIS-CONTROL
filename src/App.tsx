@@ -33,7 +33,7 @@ import {
 } from './lib/offlineCache';
 import { BrandGlassesMark } from './components/BrandLogo';
 import { PWAInstallButton } from './components/PWAInstallButton';
-import { AuthView } from './components/AuthView';
+import { LandingPage } from './components/LandingPage';
 import { FamilyOnboarding } from './components/FamilyOnboarding';
 import { DashboardTab } from './components/DashboardTab';
 import { MedicationsTab } from './components/MedicationsTab';
@@ -57,6 +57,10 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('inicio');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [showLandingPreview, setShowLandingPreview] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('portada') === '1' || window.location.hash === '#portada';
+  });
   const [notificationsOpen, setNotificationsOpen] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     return params.get('panel') === 'notificaciones' || window.location.hash === '#avisos';
@@ -354,7 +358,18 @@ export default function App() {
   }
 
   if (!firebaseUser) {
-    return <AuthView pendingInviteToken={pendingInviteToken} />;
+    return <LandingPage pendingInviteToken={pendingInviteToken} />;
+  }
+
+  if (showLandingPreview) {
+    return (
+      <LandingPage
+        pendingInviteToken={null}
+        isAuthenticated
+        childName={state?.family?.child.name || 'Cristopher'}
+        onReturnToApp={() => setShowLandingPreview(false)}
+      />
+    );
   }
 
   if (!state && loadingData) {
@@ -639,6 +654,7 @@ export default function App() {
           onSyncNow={flushSyncQueue}
           onRefresh={fetchBootstrap}
           onOpenNotifications={() => setNotificationsOpen(true)}
+          onOpenLanding={() => setShowLandingPreview(true)}
           onClose={() => setSettingsOpen(false)}
         />
       )}

@@ -8,6 +8,7 @@ import {
   UserPlus,
   X,
   Smartphone,
+  Heart,
 } from 'lucide-react';
 import type { FamilyState, PendingSyncAction, Profile } from '../types/app';
 import { authFetch, logOut } from '../lib/firebase';
@@ -21,6 +22,7 @@ interface SettingsModalProps {
   onSyncNow: () => Promise<void>;
   onRefresh: () => Promise<void>;
   onOpenNotifications: () => void;
+  onOpenLanding: () => void;
   onClose: () => void;
 }
 
@@ -32,6 +34,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSyncNow,
   onRefresh,
   onOpenNotifications,
+  onOpenLanding,
   onClose,
 }) => {
   const [childName, setChildName] = useState(family.child.name);
@@ -367,7 +370,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </section>
 
-          <div className="pt-2 border-t border-slate-100">
+          <div className="pt-2 border-t border-slate-100 space-y-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenLanding();
+              }}
+              className="w-full min-h-[46px] rounded-xl bg-[#EAF3FF]/70 hover:bg-[#EAF3FF] text-[#17365C] text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+            >
+              <Heart className="w-4 h-4 text-[#2478D4]" />
+              Ver portada de bienvenida
+            </button>
             <button
               type="button"
               onClick={() => logOut()}

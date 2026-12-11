@@ -6,9 +6,13 @@ import { registerWithEmail, signInWithEmail, signInWithGoogle } from '../lib/fir
 
 interface AuthViewProps {
   pendingInviteToken: string | null;
+  embedded?: boolean;
 }
 
-export const AuthView: React.FC<AuthViewProps> = ({ pendingInviteToken }) => {
+export const AuthView: React.FC<AuthViewProps> = ({
+  pendingInviteToken,
+  embedded = false,
+}) => {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -71,15 +75,14 @@ export const AuthView: React.FC<AuthViewProps> = ({ pendingInviteToken }) => {
     }
   };
 
-  return (
-    <div className="min-h-screen bg-[#F7F9FC] flex flex-col justify-center px-4 py-8">
-      <div className="max-w-md w-full mx-auto bg-white rounded-3xl shadow-sm border border-slate-200/80 p-6 sm:p-8">
-        <div className="flex flex-col items-center text-center">
-          <BrandFullLockup className="w-44 h-auto mb-3" />
-          <p className="text-sm text-[#243247]/75 max-w-xs">
-            Un día a la vez. Coordina las dosis, curaciones y evolución de Cristopher entre papá y mamá.
-          </p>
-        </div>
+  const cardContent = (
+    <div className="max-w-md w-full mx-auto bg-white rounded-3xl shadow-sm border border-slate-200/80 p-6 sm:p-8">
+      <div className="flex flex-col items-center text-center">
+        <BrandFullLockup className="w-40 h-auto mb-3" />
+        <p className="text-sm text-[#243247]/75 max-w-xs">
+          Un día a la vez. Coordina las dosis, curaciones y evolución de Cristopher entre papá y mamá.
+        </p>
+      </div>
 
         {pendingInviteToken && (
           <div className="mt-5 rounded-xl bg-[#EAF3FF] border border-[#2478D4]/25 px-4 py-3 text-xs text-[#17365C]">
@@ -207,13 +210,22 @@ export const AuthView: React.FC<AuthViewProps> = ({ pendingInviteToken }) => {
           </button>
         </form>
 
-        <div className="mt-6 pt-5 border-t border-slate-100 flex flex-col items-center gap-3">
-          <PWAInstallButton variant="card" />
-          <p className="text-[11px] text-slate-400 text-center">
-            Información médica privada y cifrada exclusivamente para los cuidadores autorizados.
-          </p>
-        </div>
+      <div className="mt-6 pt-5 border-t border-slate-100 flex flex-col items-center gap-3">
+        <PWAInstallButton variant="card" />
+        <p className="text-[11px] text-slate-400 text-center">
+          Información médica privada y cifrada exclusivamente para los cuidadores autorizados.
+        </p>
       </div>
+    </div>
+  );
+
+  if (embedded) {
+    return cardContent;
+  }
+
+  return (
+    <div className="min-h-screen bg-[#F7F9FC] flex flex-col justify-center px-4 py-8">
+      {cardContent}
     </div>
   );
 };
