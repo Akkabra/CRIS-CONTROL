@@ -20,7 +20,10 @@ import {
 } from '../db/schema.ts';
 import { signPhotoUrl } from './photoSigning.ts';
 import { addDaysToYmd, getZonedParts, isValidTimeZone } from './time.ts';
-import { cancelPendingMedicationNotifications } from './push.ts';
+import {
+  cancelPendingMedicationNotifications,
+  sendWebPushToUser,
+} from './push.ts';
 import { broadcastToFamily } from './realtime.ts';
 
 export class ServiceError extends Error {
@@ -228,6 +231,8 @@ export async function getBootstrapState(uid: string, email: string, fullName?: s
       id: woundPhotos.id,
       childId: woundPhotos.childId,
       careLogId: woundPhotos.careLogId,
+      photoKind: woundPhotos.photoKind,
+      isLocked: woundPhotos.isLocked,
       mimeType: woundPhotos.mimeType,
       capturedAt: woundPhotos.capturedAt,
       uploadedAt: woundPhotos.uploadedAt,
@@ -1058,7 +1063,7 @@ export async function getSignedPhotoBlob(photoId: number) {
 }
 
 export async function deleteWoundPhoto(params: { profileId: number; photoId: number }) {
-  const { group } = await requireFamilyMembership(params.profileId);
+  const { group, membership } = await requireFamilyMembership(params.profileId);
 
   const [row] = await db
     .select({ photo: woundPhotos, child: children })
@@ -1069,6 +1074,13 @@ export async function deleteWoundPhoto(params: { profileId: number; photoId: num
 
   if (!row) {
     throw new ServiceError('Fotografía no encontrada o sin acceso autorizado.', 404);
+  }
+
+  if (row.photo.isLocked && membership.role === 'mama') {
+    throw new ServiceError(
+      'Esta imagen es una constancia especial protegida y Mamá no puede modificarla ni borrarla.',
+      403,
+    );
   }
 
   const [actor] = await db.select().from(profiles).where(eq(profiles.id, params.profileId)).limit(1);
@@ -1095,6 +1107,113 @@ export async function deleteWoundPhoto(params: { profileId: number; photoId: num
     action: 'photo_deleted',
     photoId: params.photoId,
   });
+}
+
+export async function acceptSecretDate(params: {
+  profileId: number;
+  dataBase64: string;
+  mimeType: string;
+}) {
+  const { group } = await requireFamilyMembership(params.profileId);
+  const [child] = await db
+    .select()
+    .from(children)
+    .where(eq(children.familyGroupId, group.id))
+    .limit(1);
+
+  if (!child) throw new ServiceError('Perfil del niño no encontrado.', 404);
+
+  const cleaned = validateAndCleanImage(params.dataBase64, params.mimeType);
+  const now = new Date();
+  const zonedNow = getZonedParts(now, group.timezone);
+  const [actor] = await db.select().from(profiles).where(eq(profiles.id, params.profileId)).limit(1);
+  const actorName = actor?.fullName || 'Mamá';
+
+  const photo = await db.transaction(async (tx) => {
+    const storagePath = `private/child_${child.id}/secret_date_${Date.now()}.bin`;
+    const [inserted] = await tx
+      .insert(woundPhotos)
+      .values({
+        childId: child.id,
+        careLogId: null,
+        photoKind: 'secret_date',
+        isLocked: true,
+        storagePath,
+        mimeType: params.mimeType,
+        capturedAt: now,
+        uploadedBy: params.profileId,
+        notes: `💌 Constancia oficial: ${actorName} aceptó tener una cita con Papá (${zonedNow.dateStr} ${zonedNow.timeStr}). Imagen protegida.`,
+      })
+      .returning();
+
+    await tx.insert(woundPhotoBlobs).values({
+      photoId: inserted!.id,
+      dataBase64: cleaned,
+    });
+
+    await tx.insert(auditLogs).values({
+      familyGroupId: group.id,
+      userId: params.profileId,
+      action: 'secret_date_accepted',
+      entityType: 'wound_photo',
+      entityId: inserted!.id,
+      description: `💌 ¡${actorName} aceptó oficialmente tener una cita con Papá! Quedó constancia en imagen protegida.`,
+      metadata: JSON.stringify({
+        acceptedAt: now.toISOString(),
+        photoId: inserted!.id,
+      }),
+    });
+
+    return inserted!;
+  });
+
+  // Notify every Papá in the family group via Web Push + notification_logs
+  const papaMembers = await db
+    .select({
+      profile: profiles,
+      role: familyMembers.role,
+    })
+    .from(familyMembers)
+    .innerJoin(profiles, eq(familyMembers.userId, profiles.id))
+    .where(and(eq(familyMembers.familyGroupId, group.id), eq(familyMembers.role, 'papa')));
+
+  const alertTitle = '💌 ¡Aceptó la cita contigo!';
+  const alertBody = `${actorName} acaba de aceptar oficialmente una cita con Papá. La constancia quedó guardada como imagen imborrable para Mamá.`;
+  const slotKey = `${zonedNow.dateStr}T${zonedNow.timeStr}`;
+
+  for (const papa of papaMembers) {
+    const pushed = await sendWebPushToUser(papa.profile.id, {
+      title: alertTitle,
+      body: alertBody,
+      tag: `secret-date-${photo.id}`,
+      url: '/?tab=fotos',
+    });
+
+    await db.insert(notificationLogs).values({
+      userId: papa.profile.id,
+      reminderType: 'secret_date',
+      scheduledAt: slotKey,
+      sentAt: now,
+      status: pushed ? 'sent' : 'pending',
+    });
+  }
+
+  broadcastToFamily(group.id, 'family:updated', {
+    action: 'secret_date_accepted',
+    photoId: photo.id,
+  });
+
+  broadcastToFamily(group.id, 'reminder:alert', {
+    kind: 'secret_date_accepted',
+    targetRole: 'papa',
+    title: alertTitle,
+    body: alertBody,
+  });
+
+  return {
+    photo: { ...photo, signedUrl: signPhotoUrl(photo.id, 900) },
+    notifiedPapaCount: papaMembers.length,
+  };
 }
 
 export async function updateSettings(params: {

@@ -6,6 +6,7 @@ import { createServer as createViteServer } from 'vite';
 import { requireAuth, type AuthRequest } from './src/middleware/auth.ts';
 import {
   acceptInvitation,
+  acceptSecretDate,
   annotateDoseCorrection,
   configureMedication,
   createFamilySpace,
@@ -270,6 +271,21 @@ async function startServer() {
         capturedAtIso: typeof body.capturedAtIso === 'string' ? body.capturedAtIso : undefined,
       });
       res.json({ photo });
+    } catch (error) {
+      handleRouteError(res, error);
+    }
+  });
+
+  app.post('/api/family/secret-date', requireAuth, async (req: AuthRequest, res) => {
+    try {
+      const profile = await getOrCreateProfile(req.user!.uid, req.user!.email ?? '');
+      const body = req.body ?? {};
+      const result = await acceptSecretDate({
+        profileId: profile.id,
+        dataBase64: String(body.dataBase64 || ''),
+        mimeType: String(body.mimeType || 'image/png'),
+      });
+      res.json(result);
     } catch (error) {
       handleRouteError(res, error);
     }

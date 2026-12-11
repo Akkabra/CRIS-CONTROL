@@ -19,6 +19,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showEmailForm, setShowEmailForm] = useState(!embedded);
 
   const handleGoogle = async () => {
     setError(null);
@@ -76,12 +77,14 @@ export const AuthView: React.FC<AuthViewProps> = ({
   };
 
   const cardContent = (
-    <div className="max-w-md w-full mx-auto bg-white rounded-3xl shadow-sm border border-slate-200/80 p-6 sm:p-8">
+    <div className="max-w-md w-full mx-auto bg-white rounded-3xl shadow-xs border border-slate-200/80 p-6 sm:p-7">
       <div className="flex flex-col items-center text-center">
-        <BrandFullLockup className="w-40 h-auto mb-3" />
-        <p className="text-sm text-[#243247]/75 max-w-xs">
-          Un día a la vez. Coordina las dosis, curaciones y evolución de Cristopher entre papá y mamá.
-        </p>
+        <BrandFullLockup className={embedded ? 'w-36 h-auto mb-1' : 'w-40 h-auto mb-3'} />
+        {!embedded && (
+          <p className="text-sm text-[#243247]/75 max-w-xs">
+            Un día a la vez. Coordina las dosis, curaciones y evolución de Cristopher entre papá y mamá.
+          </p>
+        )}
       </div>
 
         {pendingInviteToken && (
@@ -93,28 +96,37 @@ export const AuthView: React.FC<AuthViewProps> = ({
           </div>
         )}
 
-        <div className="mt-6 space-y-2">
+        <div className="mt-5 space-y-2.5">
           <button
             type="button"
             disabled={loading}
             onClick={handleGoogle}
-            className="w-full min-h-[54px] rounded-2xl bg-[#2478D4] text-white font-bold text-base hover:bg-[#1d67b8] active:scale-[0.99] transition-all flex items-center justify-center gap-2.5 shadow-sm disabled:opacity-60"
+            className="w-full min-h-[52px] rounded-2xl bg-[#2478D4] text-white font-bold text-base hover:bg-[#1d67b8] active:scale-[0.99] transition-all flex items-center justify-center gap-2.5 shadow-xs disabled:opacity-60"
           >
             <ShieldCheck className="w-5 h-5" />
-            Entrar con Google (más rápido)
+            Entrar con Google
           </button>
-          <p className="text-xs text-slate-500 text-center">
-            No necesitas crear otra contraseña
-          </p>
+
+          {embedded && !showEmailForm && (
+            <button
+              type="button"
+              onClick={() => setShowEmailForm(true)}
+              className="w-full min-h-[40px] text-xs font-semibold text-slate-500 hover:text-[#17365C] transition-colors"
+            >
+              Usar correo y contraseña
+            </button>
+          )}
         </div>
 
-        <div className="my-6 flex items-center gap-3">
-          <div className="h-px flex-1 bg-slate-200" />
-          <span className="text-xs text-slate-400 font-medium">o con correo y contraseña</span>
-          <div className="h-px flex-1 bg-slate-200" />
-        </div>
+        {showEmailForm && (
+          <>
+            <div className="my-5 flex items-center gap-3">
+              <div className="h-px flex-1 bg-slate-200" />
+              <span className="text-xs text-slate-400 font-medium">o con correo</span>
+              <div className="h-px flex-1 bg-slate-200" />
+            </div>
 
-        <div className="grid grid-cols-2 gap-1 p-1 bg-[#F7F9FC] rounded-xl border border-slate-200/70 mb-4">
+            <div className="grid grid-cols-2 gap-1 p-1 bg-[#F7F9FC] rounded-xl border border-slate-200/70 mb-4">
           <button
             type="button"
             onClick={() => {
@@ -209,12 +221,16 @@ export const AuthView: React.FC<AuthViewProps> = ({
             <ArrowRight className="w-4 h-4" />
           </button>
         </form>
+          </>
+        )}
 
-      <div className="mt-6 pt-5 border-t border-slate-100 flex flex-col items-center gap-3">
+      <div className="mt-5 pt-4 border-t border-slate-100 flex flex-col items-center gap-2.5">
         <PWAInstallButton variant="card" />
-        <p className="text-[11px] text-slate-400 text-center">
-          Información médica privada y cifrada exclusivamente para los cuidadores autorizados.
-        </p>
+        {!embedded && (
+          <p className="text-[11px] text-slate-400 text-center">
+            Información médica privada y cifrada exclusivamente para los cuidadores autorizados.
+          </p>
+        )}
       </div>
     </div>
   );

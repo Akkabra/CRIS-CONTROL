@@ -91,7 +91,7 @@ export async function cancelPendingMedicationNotifications(medicationId: number,
   }
 }
 
-async function sendWebPushToUser(
+export async function sendWebPushToUser(
   userId: number,
   payload: { title: string; body: string; tag: string; url?: string },
 ): Promise<boolean> {

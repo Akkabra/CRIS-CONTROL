@@ -161,6 +161,8 @@ export const woundPhotos = pgTable('wound_photos', {
   careLogId: integer('care_log_id').references(() => careLogs.id, {
     onDelete: 'set null',
   }),
+  photoKind: text('photo_kind').notNull().default('wound'), // 'wound' | 'secret_date'
+  isLocked: boolean('is_locked').notNull().default(false),
   storagePath: text('storage_path').notNull(),
   mimeType: text('mime_type').notNull(),
   capturedAt: timestamp('captured_at', { withTimezone: true }).notNull(),

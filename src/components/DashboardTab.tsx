@@ -11,6 +11,7 @@ import {
   Volume2,
   Square,
   BellRing,
+  Heart,
 } from 'lucide-react';
 import type { ComputedDoseSlot, FamilyState, PendingSyncAction } from '../types/app';
 import {
@@ -57,6 +58,7 @@ interface DashboardTabProps {
   onQuickPhoto: () => void;
   onQuickCare: () => void;
   onOpenNotifications: () => void;
+  onOpenSecretDate: () => void;
 }
 
 export const DashboardTab: React.FC<DashboardTabProps> = ({
@@ -68,6 +70,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   onQuickPhoto,
   onQuickCare,
   onOpenNotifications,
+  onOpenSecretDate,
 }) => {
   const tz = family.group.timezone || 'America/Bogota';
   const zonedNow = getZonedNow(tz);
@@ -687,6 +690,19 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             )}
           </section>
         </div>
+      </div>
+
+      {/* Discreet Secret Trigger */}
+      <div className="pt-2 flex justify-center">
+        <button
+          type="button"
+          onClick={onOpenSecretDate}
+          className="min-h-[44px] px-4 rounded-xl text-xs font-medium text-slate-400 hover:text-[#E45858] hover:bg-[#FFF0F2]/70 transition-colors flex items-center gap-1.5"
+          aria-label="Abrir mensaje secreto"
+        >
+          <Heart className="w-3.5 h-3.5 text-[#E45858]/70" />
+          <span>Un secreto para Mamá</span>
+        </button>
       </div>
     </div>
   );

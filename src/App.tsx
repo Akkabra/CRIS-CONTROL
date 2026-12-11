@@ -42,6 +42,7 @@ import { PhotosTab } from './components/PhotosTab';
 import { HistoryTab } from './components/HistoryTab';
 import { SettingsModal } from './components/SettingsModal';
 import { NotificationsModal } from './components/NotificationsModal';
+import { SecretDateModal } from './components/SecretDateModal';
 import { DoseConfirmModal } from './components/DoseConfirmModal';
 import type { CapturedImageResult } from './components/CameraCaptureWidget';
 
@@ -55,8 +56,20 @@ export default function App() {
   const [loadingData, setLoadingData] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>('inicio');
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
+    const tabParam = new URLSearchParams(window.location.search).get('tab');
+    if (
+      tabParam === 'medicamentos' ||
+      tabParam === 'curaciones' ||
+      tabParam === 'fotos' ||
+      tabParam === 'historial'
+    ) {
+      return tabParam;
+    }
+    return 'inicio';
+  });
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [secretDateOpen, setSecretDateOpen] = useState(false);
   const [showLandingPreview, setShowLandingPreview] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     return params.get('portada') === '1' || window.location.hash === '#portada';
@@ -78,6 +91,8 @@ export default function App() {
   const [nowTick, setNowTick] = useState(0);
 
   const wsRef = useRef<WebSocket | null>(null);
+  const myRoleRef = useRef<string | null>(null);
+  myRoleRef.current = state?.family?.myRole ?? null;
 
   const pendingInviteToken = useMemo(() => {
     const params = new URLSearchParams(window.location.search);
@@ -219,13 +234,20 @@ export default function App() {
           try {
             const msg = JSON.parse(ev.data) as {
               event: string;
-              payload?: { title?: string; body?: string };
+              payload?: { title?: string; body?: string; targetRole?: string };
             };
             if (msg.event === 'auth:ready') {
               setWsConnected(true);
             } else if (msg.event === 'family:updated') {
               void fetchBootstrap();
             } else if (msg.event === 'reminder:alert' && msg.payload?.title) {
+              if (
+                msg.payload.targetRole &&
+                myRoleRef.current &&
+                msg.payload.targetRole !== myRoleRef.current
+              ) {
+                return;
+              }
               setLiveAlert({
                 title: msg.payload.title,
                 body: msg.payload.body || '',
@@ -578,6 +600,7 @@ export default function App() {
               setCareModalSignal((n) => n + 1);
             }}
             onOpenNotifications={() => setNotificationsOpen(true)}
+            onOpenSecretDate={() => setSecretDateOpen(true)}
           />
         )}
         {activeTab === 'medicamentos' && (
@@ -665,6 +688,16 @@ export default function App() {
           family={family}
           onRefresh={fetchBootstrap}
           onClose={() => setNotificationsOpen(false)}
+        />
+      )}
+
+      {secretDateOpen && (
+        <SecretDateModal
+          profile={profile}
+          family={family}
+          onRefresh={fetchBootstrap}
+          onGoToPhotos={() => setActiveTab('fotos')}
+          onClose={() => setSecretDateOpen(false)}
         />
       )}
     </div>

@@ -102,6 +102,8 @@ export interface WoundPhoto {
   id: number;
   childId: number;
   careLogId: number | null;
+  photoKind: 'wound' | 'secret_date' | string;
+  isLocked: boolean;
   mimeType: string;
   capturedAt: string;
   uploadedAt: string;

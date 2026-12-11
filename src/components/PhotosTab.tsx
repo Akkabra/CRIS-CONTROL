@@ -45,12 +45,18 @@ export const PhotosTab: React.FC<PhotosTabProps> = ({
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const getCleaningLabel = (careLogId: number | null) => {
-    if (!careLogId) return 'Registro independiente';
-    const idx = family.careLogs.findIndex((c) => c.id === careLogId);
+  const getPhotoLabel = (photo: WoundPhoto) => {
+    if (photo.photoKind === 'secret_date') return 'Constancia especial ♥';
+    if (!photo.careLogId) return 'Registro independiente';
+    const idx = family.careLogs.findIndex((c) => c.id === photo.careLogId);
     if (idx === -1) return 'Curación registrada';
     const num = family.careLogs.length - idx;
     return `Curación #${num}`;
+  };
+
+  const canDeletePhoto = (photo: WoundPhoto) => {
+    if (photo.isLocked && family.myRole === 'mama') return false;
+    return true;
   };
 
   const handleUpload = async (e: React.FormEvent) => {
@@ -199,7 +205,7 @@ export const PhotosTab: React.FC<PhotosTabProps> = ({
                 >
                   {photos.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {formatShortDateTime(p.capturedAt, tz)} · {getCleaningLabel(p.careLogId)}
+                      {formatShortDateTime(p.capturedAt, tz)} · {getPhotoLabel(p)}
                     </option>
                   ))}
                 </select>
@@ -216,7 +222,7 @@ export const PhotosTab: React.FC<PhotosTabProps> = ({
                 </button>
                 <div className="text-xs text-slate-600">
                   <p className="font-semibold text-[#17365C]">
-                    {getCleaningLabel(col.selected.careLogId)} · {col.selected.uploadedByName}
+                    {getPhotoLabel(col.selected)} · {col.selected.uploadedByName}
                   </p>
                   <p className="text-slate-500 tabular-nums">
                     {formatShortDateTime(col.selected.capturedAt, tz)}
@@ -254,7 +260,7 @@ export const PhotosTab: React.FC<PhotosTabProps> = ({
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <p className="text-xs font-semibold text-[#2478D4]">
-                        {getCleaningLabel(photo.careLogId)}
+                        {getPhotoLabel(photo)}
                       </p>
                       <p className="text-sm font-bold text-[#17365C] mt-0.5 tabular-nums">
                         {formatShortDateTime(photo.capturedAt, tz)}
@@ -263,19 +269,35 @@ export const PhotosTab: React.FC<PhotosTabProps> = ({
                         Tomada por {photo.uploadedByName}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDeleteError(null);
-                        setDeleteTarget(photo);
-                      }}
-                      className="min-h-[44px] min-w-[44px] -mr-2 -mt-1 rounded-xl flex items-center justify-center text-slate-400 hover:text-[#E45858] hover:bg-[#E45858]/10 transition-colors shrink-0"
-                      aria-label="Eliminar fotografía"
-                      title="Eliminar fotografía"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    {canDeletePhoto(photo) ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteError(null);
+                          setDeleteTarget(photo);
+                        }}
+                        className="min-h-[44px] min-w-[44px] -mr-2 -mt-1 rounded-xl flex items-center justify-center text-slate-400 hover:text-[#E45858] hover:bg-[#E45858]/10 transition-colors shrink-0"
+                        aria-label="Eliminar fotografía"
+                        title="Eliminar fotografía"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    ) : (
+                      <span
+                        className="min-h-[44px] min-w-[44px] -mr-2 -mt-1 flex items-center justify-center text-[#2478D4]"
+                        title="Imagen protegida: Mamá no puede modificarla ni borrarla"
+                        aria-label="Imagen protegida"
+                      >
+                        <Lock className="w-4 h-4" />
+                      </span>
+                    )}
                   </div>
+                  {photo.isLocked && (
+                    <p className="text-[11px] font-medium text-[#2478D4] mt-1.5 flex items-center gap-1">
+                      <Lock className="w-3 h-3 shrink-0" />
+                      Protegida · No modificable por Mamá
+                    </p>
+                  )}
                   {photo.notes && (
                     <p className="text-xs text-[#243247] mt-2.5 bg-[#F7F9FC] rounded-xl p-2.5">
                       {photo.notes}
@@ -384,25 +406,32 @@ export const PhotosTab: React.FC<PhotosTabProps> = ({
         >
           <div className="flex items-center justify-between text-white">
             <div className="text-xs">
-              <p className="font-semibold">{getCleaningLabel(zoomPhoto.careLogId)}</p>
+              <p className="font-semibold">{getPhotoLabel(zoomPhoto)}</p>
               <p className="text-white/75 tabular-nums">
                 {formatShortDateTime(zoomPhoto.capturedAt, tz)} · {zoomPhoto.uploadedByName}
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setDeleteError(null);
-                  setDeleteTarget(zoomPhoto);
-                }}
-                className="min-h-[44px] min-w-[44px] rounded-full bg-white/15 hover:bg-[#E45858]/80 flex items-center justify-center transition-colors"
-                aria-label="Eliminar fotografía"
-                title="Eliminar fotografía"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
+              {canDeletePhoto(zoomPhoto) ? (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setDeleteError(null);
+                    setDeleteTarget(zoomPhoto);
+                  }}
+                  className="min-h-[44px] min-w-[44px] rounded-full bg-white/15 hover:bg-[#E45858]/80 flex items-center justify-center transition-colors"
+                  aria-label="Eliminar fotografía"
+                  title="Eliminar fotografía"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              ) : (
+                <span className="px-3 py-1.5 rounded-xl bg-white/15 text-xs font-medium flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5" />
+                  Protegida
+                </span>
+              )}
               <button
                 type="button"
                 onClick={() => setZoomPhoto(null)}
@@ -466,7 +495,7 @@ export const PhotosTab: React.FC<PhotosTabProps> = ({
               />
               <div className="min-w-0 text-xs">
                 <p className="font-semibold text-[#2478D4] truncate">
-                  {getCleaningLabel(deleteTarget.careLogId)}
+                  {getPhotoLabel(deleteTarget)}
                 </p>
                 <p className="font-bold text-[#17365C] tabular-nums mt-0.5">
                   {formatShortDateTime(deleteTarget.capturedAt, tz)}
