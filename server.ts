@@ -14,7 +14,7 @@ async function startServer() {
   const app = createApiApp();
 
   const server = http.createServer(app);
-  attachWebSocketServer(server);
+  await attachWebSocketServer(server);
 
   const isProd = process.env['NODE_ENV'] === 'production';
 

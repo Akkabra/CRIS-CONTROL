@@ -1,5 +1,5 @@
 import type { Server as HttpServer } from 'http';
-import { WebSocketServer, WebSocket } from 'ws';
+import type { WebSocket } from 'ws';
 import { eq } from 'drizzle-orm';
 import { adminAuth } from '../lib/firebase-admin.ts';
 import { db } from '../db/index.ts';
@@ -46,13 +46,14 @@ export function broadcastToFamily(
   if (!room) return;
   const message = JSON.stringify({ event, payload, timestamp: Date.now() });
   for (const client of room) {
-    if (client.readyState === WebSocket.OPEN) {
+    if (client.readyState === 1) {
       client.send(message);
     }
   }
 }
 
-export function attachWebSocketServer(server: HttpServer) {
+export async function attachWebSocketServer(server: HttpServer) {
+  const { WebSocketServer } = await import('ws');
   const wss = new WebSocketServer({ noServer: true });
 
   server.on('upgrade', (req, socket, head) => {
@@ -60,7 +61,7 @@ export function attachWebSocketServer(server: HttpServer) {
       const pathname = new URL(req.url || '/', 'http://localhost').pathname;
       if (pathname !== '/ws') return;
       wss.handleUpgrade(req, socket, head, (ws) => {
-        wss.emit('connection', ws, req);
+        wss.emit('connection', ws as FamilySocket, req);
       });
     } catch {
       socket.destroy();

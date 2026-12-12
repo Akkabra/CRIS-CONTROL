@@ -1,7 +1,11 @@
 import crypto from 'crypto';
 import express from 'express';
 import { ensureDatabaseSchema } from '../db/ensureSchema.ts';
-import { getDatabaseProvider, hasDatabaseConfig } from '../db/index.ts';
+import {
+  getDatabaseConfigError,
+  getDatabaseProvider,
+  hasDatabaseConfig,
+} from '../db/index.ts';
 import { requireAuth, type AuthRequest } from '../middleware/auth.ts';
 import {
   acceptInvitation,
@@ -52,13 +56,14 @@ export function createApiApp(): express.Express {
   });
 
   app.get('/api/health', async (_req, res) => {
+    const configError = getDatabaseConfigError();
     const provider = getDatabaseProvider();
-    if (!hasDatabaseConfig()) {
+    if (configError || !hasDatabaseConfig()) {
       res.status(503).json({
         ok: false,
         db: 'unconfigured',
         provider,
-        error: 'Falta configurar la variable DATABASE_URL de Neon.',
+        error: configError || 'Falta configurar la variable DATABASE_URL de Neon.',
         timestamp: new Date().toISOString(),
       });
       return;
@@ -85,9 +90,11 @@ export function createApiApp(): express.Express {
       next();
       return;
     }
-    if (!hasDatabaseConfig()) {
+    const configError = getDatabaseConfigError();
+    if (configError || !hasDatabaseConfig()) {
       res.status(503).json({
         error:
+          configError ||
           'Falta configurar DATABASE_URL de Neon en las variables de entorno para conectar la base de datos.',
       });
       return;

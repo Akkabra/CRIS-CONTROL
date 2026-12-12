@@ -3,7 +3,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
-    "api/index.ts": {
+    "api/index.cjs": {
       "includeFiles": "firebase-applet-config.json",
       "maxDuration": 30
     }
@@ -11,7 +11,7 @@
   "rewrites": [
     {
       "source": "/api/(.*)",
-      "destination": "/api"
+      "destination": "/api/index.cjs"
     },
     {
       "source": "/((?!api/|assets/|push-sw\\.js|sw\\.js|manifest\\.webmanifest|workbox-.*\\.js|.*\\..*).*)",

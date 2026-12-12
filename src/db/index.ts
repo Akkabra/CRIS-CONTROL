@@ -15,10 +15,55 @@ const NEON_URL_ENV_KEYS = [
   'POSTGRES_URL_NON_POOLING',
 ] as const;
 
+function sanitizeConnectionString(raw: string): string {
+  let cleaned = raw.trim();
+  if (cleaned.toLowerCase().startsWith('psql ')) {
+    cleaned = cleaned.slice(5).trim();
+  }
+  if (
+    (cleaned.startsWith("'") && cleaned.endsWith("'")) ||
+    (cleaned.startsWith('"') && cleaned.endsWith('"'))
+  ) {
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+  return cleaned;
+}
+
+export function getDatabaseConfigError(): string | null {
+  for (const key of NEON_URL_ENV_KEYS) {
+    const raw = process.env[key]?.trim();
+    if (!raw) continue;
+    const cleaned = sanitizeConnectionString(raw);
+    if (
+      cleaned.startsWith('http://') ||
+      cleaned.startsWith('https://') ||
+      cleaned.includes('.apirest.')
+    ) {
+      return `El valor en ${key} es una URL web/Data API de Neon, no la cadena de PostgreSQL. En Neon abre Connect → elige "Connection string" (la que empieza por postgresql://...) y pégala en ${key}.`;
+    }
+    if (!cleaned.startsWith('postgres://') && !cleaned.startsWith('postgresql://')) {
+      return `El formato de ${key} no es válido. Debe empezar por postgresql://...`;
+    }
+    try {
+      const parsed = new URL(cleaned);
+      if (!parsed.username || !parsed.password || !parsed.hostname) {
+        return `La cadena en ${key} está incompleta (falta usuario, contraseña o servidor). Copia la cadena completa desde Neon → Connect.`;
+      }
+    } catch {
+      return `La cadena en ${key} no se pudo leer como URL de PostgreSQL.`;
+    }
+    return null;
+  }
+  return null;
+}
+
 export function getDatabaseConnectionString(): string | null {
+  if (getDatabaseConfigError()) {
+    return null;
+  }
   for (const key of NEON_URL_ENV_KEYS) {
     const val = process.env[key]?.trim();
-    if (val) return val;
+    if (val) return sanitizeConnectionString(val);
   }
   return null;
 }
@@ -70,7 +115,7 @@ export function getDatabaseProvider(): 'neon' | 'cloudsql' | 'unconfigured' {
 }
 
 export function hasDatabaseConfig(): boolean {
-  return getDatabaseProvider() !== 'unconfigured';
+  return !getDatabaseConfigError() && getDatabaseProvider() !== 'unconfigured';
 }
 
 export const createPool = () => {
