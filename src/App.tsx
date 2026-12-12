@@ -176,6 +176,22 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
+  const clearCacheAndReload = useCallback(async () => {
+    try {
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((reg) => reg.unregister()));
+      }
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((key) => caches.delete(key)));
+      }
+    } catch {
+      // ignore cache cleanup failures
+    }
+    window.location.reload();
+  }, []);
+
   const fetchBootstrap = useCallback(async () => {
     const user = auth.currentUser;
     if (!user) return;
@@ -184,6 +200,7 @@ export default function App() {
 
     const retryDelays = [700, 1500];
     let lastErrorMessage = 'No pudimos conectar con el servidor. Toca Reintentar en unos segundos.';
+    let swResetAttempted = false;
 
     try {
       for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
@@ -204,6 +221,22 @@ export default function App() {
           if (res.status >= 500 && attempt < retryDelays.length) {
             await new Promise((r) => window.setTimeout(r, retryDelays[attempt]));
             continue;
+          }
+
+          if (res.status === 404 && !swResetAttempted) {
+            swResetAttempted = true;
+            const healthRes = await fetch('/api/health', { cache: 'no-store' }).catch(() => null);
+            if (healthRes?.ok && 'serviceWorker' in navigator) {
+              const regs = await navigator.serviceWorker.getRegistrations().catch(() => []);
+              if (regs.length > 0) {
+                await Promise.all(regs.map((reg) => reg.unregister().catch(() => false)));
+                continue;
+              }
+            }
+            if (!healthRes || healthRes.status === 404) {
+              lastErrorMessage = `El servidor de datos no respondió en este enlace (${window.location.host}). Abre la vista previa directa o vuelve a publicar la app para activar el servidor.`;
+              break;
+            }
           }
 
           if (res.status === 401) {
@@ -492,7 +525,7 @@ export default function App() {
       <div className="min-h-screen bg-[#F7F9FC] flex items-center justify-center p-6">
         <div className="max-w-md w-full rounded-3xl bg-white p-6 border border-slate-200 text-center space-y-4">
           <BrandGlassesMark className="h-10 w-auto mx-auto" />
-          <p className="text-sm text-[#E45858] font-medium">{loadError}</p>
+          <p className="text-sm text-[#E45858] font-medium leading-relaxed">{loadError}</p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5">
             <button
               type="button"
@@ -500,6 +533,13 @@ export default function App() {
               className="w-full sm:w-auto min-h-[46px] px-5 rounded-xl bg-[#2478D4] text-white text-sm font-semibold hover:bg-[#1c64b5] transition-colors"
             >
               Reintentar
+            </button>
+            <button
+              type="button"
+              onClick={() => void clearCacheAndReload()}
+              className="w-full sm:w-auto min-h-[46px] px-4 rounded-xl bg-[#EAF3FF] text-[#17365C] text-sm font-semibold hover:bg-[#dcebff] transition-colors"
+            >
+              Recargar app
             </button>
             <button
               type="button"

@@ -259,7 +259,7 @@ export async function authFetch(input: string, init: RequestInit = {}): Promise<
     if (typeof init.body === 'string' && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
     }
-    return fetch(input, { ...init, headers });
+    return fetch(input, { cache: 'no-store', ...init, headers });
   };
 
   const res = await executeWithToken(false);
