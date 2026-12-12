@@ -4,11 +4,13 @@ import heroCrisImg from '../assets/images/landing_hero_cris_1797008022629.jpg';
 import dosesCareImg from '../assets/images/landing_doses_care_1797008022734.jpg';
 import healingCareImg from '../assets/images/landing_healing_care_1797008023603.jpg';
 import familyHarmonyImg from '../assets/images/landing_family_harmony_1797008023239.jpg';
+import type { MappedGoogleAuthError } from '../lib/firebase';
 import { BrandGlassesMark } from './BrandLogo';
 import { AuthView } from './AuthView';
 
 interface LandingPageProps {
   pendingInviteToken: string | null;
+  initialGoogleError?: MappedGoogleAuthError | null;
   isAuthenticated?: boolean;
   childName?: string;
   onReturnToApp?: () => void;
@@ -35,6 +37,7 @@ const SCENES = [
 
 export const LandingPage: React.FC<LandingPageProps> = ({
   pendingInviteToken,
+  initialGoogleError = null,
   isAuthenticated = false,
   childName = 'Cristopher',
   onReturnToApp,
@@ -170,7 +173,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </button>
                 </div>
               ) : (
-                <AuthView pendingInviteToken={pendingInviteToken} embedded />
+                <AuthView
+                  pendingInviteToken={pendingInviteToken}
+                  initialGoogleError={initialGoogleError}
+                  embedded
+                />
               )}
             </div>
           </div>

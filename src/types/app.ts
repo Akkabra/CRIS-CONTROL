@@ -28,6 +28,7 @@ export interface FamilyMember {
   email: string;
   role: CaregiverRole;
   notificationsEnabled: boolean;
+  hasPushSubscription?: boolean;
   createdAt: string;
 }
 

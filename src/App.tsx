@@ -13,7 +13,13 @@ import {
   BellRing,
   X,
 } from 'lucide-react';
-import { auth, authFetch } from './lib/firebase';
+import {
+  auth,
+  authFetch,
+  consumeGoogleRedirectResult,
+  wasGoogleRedirectPending,
+  type MappedGoogleAuthError,
+} from './lib/firebase';
 import type {
   BootstrapResponse,
   ComputedDoseSlot,
@@ -51,6 +57,8 @@ type ActiveTab = 'inicio' | 'medicamentos' | 'curaciones' | 'fotos' | 'historial
 export default function App() {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [completingRedirect] = useState(() => wasGoogleRedirectPending());
+  const [redirectError, setRedirectError] = useState<MappedGoogleAuthError | null>(null);
 
   const [state, setState] = useState<BootstrapResponse | null>(null);
   const [loadingData, setLoadingData] = useState(false);
@@ -99,22 +107,54 @@ export default function App() {
     return params.get('invite');
   }, []);
 
-  // Auth listener
+  // Auth + Google redirect listener (wait for both before rendering Landing/Auth)
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (user) => {
+    let active = true;
+    let authStateSettled = false;
+    let redirectSettled = false;
+
+    const markReadyIfSettled = () => {
+      if (active && authStateSettled && redirectSettled) {
+        setAuthReady(true);
+      }
+    };
+
+    const applyAuthenticatedUser = (user: User | null) => {
       setFirebaseUser(user);
-      setAuthReady(true);
       if (!user) {
         setState(null);
         setPendingQueue([]);
         setWsConnected(false);
       } else {
+        setRedirectError(null);
         const cached = loadCachedBootstrap(user.uid);
         if (cached) setState(cached);
         setPendingQueue(loadPendingQueue(user.uid));
       }
+    };
+
+    void consumeGoogleRedirectResult().then((outcome) => {
+      if (!active) return;
+      redirectSettled = true;
+      if (outcome.credential?.user) {
+        applyAuthenticatedUser(outcome.credential.user);
+      } else if (outcome.error && !auth.currentUser) {
+        setRedirectError(outcome.error);
+      }
+      markReadyIfSettled();
     });
-    return () => unsub();
+
+    const unsub = onAuthStateChanged(auth, (user) => {
+      if (!active) return;
+      authStateSettled = true;
+      applyAuthenticatedUser(user);
+      markReadyIfSettled();
+    });
+
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
 
   // Online / Offline listeners
@@ -373,14 +413,23 @@ export default function App() {
       <div className="min-h-screen bg-[#F7F9FC] flex items-center justify-center p-6">
         <div className="flex flex-col items-center gap-3 text-center">
           <BrandGlassesMark className="h-12 w-auto" />
-          <p className="text-sm font-medium text-[#17365C]">Cargando Cris Control...</p>
+          <p className="text-sm font-medium text-[#17365C]">
+            {completingRedirect
+              ? 'Completando inicio de sesión con Google...'
+              : 'Cargando Cris Control...'}
+          </p>
         </div>
       </div>
     );
   }
 
   if (!firebaseUser) {
-    return <LandingPage pendingInviteToken={pendingInviteToken} />;
+    return (
+      <LandingPage
+        pendingInviteToken={pendingInviteToken}
+        initialGoogleError={redirectError}
+      />
+    );
   }
 
   if (showLandingPreview) {

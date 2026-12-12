@@ -1,10 +1,55 @@
 import crypto from 'crypto';
+import { eq } from 'drizzle-orm';
+import { db } from '../db/index.ts';
+import { systemConfig } from '../db/schema.ts';
 
 const runtimeFallbackSecret = crypto.randomBytes(32).toString('hex');
+let dbPersistedSecret: string | null = null;
+
+export async function initPhotoSigningSecret(): Promise<void> {
+  const envSecret = process.env['PHOTO_SIGNING_SECRET']?.trim();
+  if (envSecret && envSecret.length >= 16) {
+    dbPersistedSecret = envSecret;
+    return;
+  }
+
+  try {
+    const existing = await db
+      .select()
+      .from(systemConfig)
+      .where(eq(systemConfig.key, 'photo_signing_secret'))
+      .limit(1);
+
+    if (existing[0]?.value && existing[0].value.length >= 16) {
+      dbPersistedSecret = existing[0].value;
+      return;
+    }
+
+    const generated = crypto.randomBytes(32).toString('hex');
+    await db
+      .insert(systemConfig)
+      .values({
+        key: 'photo_signing_secret',
+        value: generated,
+      })
+      .onConflictDoNothing();
+
+    const reloaded = await db
+      .select()
+      .from(systemConfig)
+      .where(eq(systemConfig.key, 'photo_signing_secret'))
+      .limit(1);
+
+    dbPersistedSecret = reloaded[0]?.value || generated;
+  } catch (error) {
+    console.error('Could not persist photo signing secret in DB, using runtime secret:', error);
+  }
+}
 
 function getSigningSecret(): string {
   const envSecret = process.env['PHOTO_SIGNING_SECRET']?.trim();
-  return envSecret && envSecret.length >= 16 ? envSecret : runtimeFallbackSecret;
+  if (envSecret && envSecret.length >= 16) return envSecret;
+  return dbPersistedSecret || runtimeFallbackSecret;
 }
 
 export function signPhotoUrl(photoId: number, ttlSeconds = 300): string {

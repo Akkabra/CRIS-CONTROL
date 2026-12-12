@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
 import {
   Bell,
+  BellRing,
   Copy,
   Check,
+  ExternalLink,
   LogOut,
   RefreshCw,
+  Send,
   UserPlus,
   X,
   Smartphone,
@@ -12,6 +15,13 @@ import {
 } from 'lucide-react';
 import type { FamilyState, PendingSyncAction, Profile } from '../types/app';
 import { authFetch, logOut } from '../lib/firebase';
+import {
+  getBrowserPushPermission,
+  isPushSupported,
+  subscribeToWebPush,
+  triggerPushTest,
+  unsubscribeFromWebPush,
+} from '../lib/pushClient';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface SettingsModalProps {
@@ -57,6 +67,90 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [copied, setCopied] = useState<'code' | 'link' | null>(null);
+
+  const [pushLoading, setPushLoading] = useState(false);
+  const [testingPush, setTestingPush] = useState(false);
+  const [pushFeedback, setPushFeedback] = useState<{
+    tone: 'ok' | 'warn';
+    text: string;
+    needsDirectTab?: boolean;
+  } | null>(null);
+  const [browserPermission, setBrowserPermission] = useState(() => getBrowserPushPermission());
+
+  const handleEnablePush = async () => {
+    setPushLoading(true);
+    setPushFeedback(null);
+    try {
+      const result = await subscribeToWebPush();
+      setBrowserPermission(getBrowserPushPermission());
+      if (result.ok) {
+        setPushFeedback({
+          tone: 'ok',
+          text: 'Listo. Este navegador ya recibe alertas instantáneas de medicamentos.',
+        });
+        await onRefresh();
+      } else {
+        setPushFeedback({
+          tone: 'warn',
+          text: result.reason || 'No se pudieron activar las notificaciones push.',
+          needsDirectTab: result.needsDirectTab,
+        });
+      }
+    } catch {
+      setBrowserPermission(getBrowserPushPermission());
+      setPushFeedback({
+        tone: 'warn',
+        text: 'No pudimos activar los avisos. Revisa los permisos de tu navegador.',
+      });
+    } finally {
+      setPushLoading(false);
+    }
+  };
+
+  const handleDisablePush = async () => {
+    setPushLoading(true);
+    setPushFeedback(null);
+    try {
+      await unsubscribeFromWebPush();
+      setBrowserPermission(getBrowserPushPermission());
+      setPushFeedback({
+        tone: 'ok',
+        text: 'Notificaciones desactivadas en este navegador.',
+      });
+      await onRefresh();
+    } catch {
+      setPushFeedback({
+        tone: 'warn',
+        text: 'No se pudo desactivar la suscripción en este momento.',
+      });
+    } finally {
+      setPushLoading(false);
+    }
+  };
+
+  const handleTestPush = async () => {
+    setTestingPush(true);
+    setPushFeedback(null);
+    try {
+      const result = await triggerPushTest(family.child.name);
+      setBrowserPermission(getBrowserPushPermission());
+      setPushFeedback({
+        tone: result.ok ? 'ok' : 'warn',
+        text: result.message,
+        needsDirectTab: result.needsDirectTab,
+      });
+      if (result.needsRefresh) {
+        await onRefresh();
+      }
+    } catch {
+      setPushFeedback({
+        tone: 'warn',
+        text: 'No se pudo enviar la notificación de prueba.',
+      });
+    } finally {
+      setTestingPush(false);
+    }
+  };
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -133,33 +227,135 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div className="p-5 sm:p-6 overflow-y-auto space-y-7">
-          {/* 1. Avisos en el celular */}
+          {/* 1. Notificaciones push de navegador */}
           <section className="space-y-3">
-            <div className="flex items-center gap-2">
-              <Bell className="w-4 h-4 text-[#2478D4]" />
-              <h3 className="text-sm font-bold text-[#17365C]">Avisos de medicinas y curaciones</h3>
-            </div>
-            <div className="rounded-2xl bg-[#EAF3FF]/70 border border-[#2478D4]/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="text-xs text-[#17365C] space-y-1">
-                <p className="font-bold">
-                  {family.hasPushSubscription
-                    ? 'Avisos activados en este celular'
-                    : `Configura los recordatorios de ${family.child.name}`}
-                </p>
-                <p className="text-[#243247]/80">
-                  Elige si quieres avisos de medicinas, hora de aviso para curaciones y envía un aviso de prueba.
-                </p>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <BellRing className="w-4 h-4 text-[#2478D4]" />
+                <h3 className="text-sm font-bold text-[#17365C]">
+                  Notificaciones push de navegador
+                </h3>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenNotifications();
-                }}
-                className="min-h-[46px] px-4 rounded-xl bg-[#2478D4] text-white text-xs font-bold hover:bg-[#1c64b5] whitespace-nowrap shrink-0"
+              <span
+                className={`text-xs font-bold ${
+                  browserPermission === 'denied'
+                    ? 'text-[#E45858]'
+                    : family.hasPushSubscription && browserPermission === 'granted'
+                      ? 'text-[#24A56A]'
+                      : 'text-[#b97316]'
+                }`}
               >
-                Abrir ajustes de avisos
-              </button>
+                {browserPermission === 'denied'
+                  ? 'Bloqueadas'
+                  : family.hasPushSubscription && browserPermission === 'granted'
+                    ? 'Activas'
+                    : 'Sin activar'}
+              </span>
+            </div>
+
+            <div className="rounded-2xl bg-[#EAF3FF]/75 border border-[#2478D4]/20 p-4 space-y-3.5">
+              <p className="text-xs text-[#243247]/85 leading-relaxed">
+                Actívalas aquí para que papá y mamá reciban alertas instantáneas cuando toque dar un medicamento de {family.child.name} o cuando el otro cuidador registre una dosis.
+              </p>
+
+              {/* Estado de alertas de papá y mamá */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {family.members.map((m) => (
+                  <div
+                    key={m.id}
+                    className="rounded-xl bg-white/85 border border-slate-200/70 px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <span className="font-semibold text-[#17365C] truncate">
+                      {m.role === 'mama' ? 'Mamá' : m.role === 'papa' ? 'Papá' : 'Cuidador'} · {m.fullName}
+                    </span>
+                    <span
+                      className={`font-bold shrink-0 ${
+                        m.hasPushSubscription ? 'text-[#24A56A]' : 'text-slate-400'
+                      }`}
+                    >
+                      {m.hasPushSubscription ? 'Listo' : 'Pendiente'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {family.hasPushSubscription && browserPermission === 'granted' ? (
+                  <button
+                    type="button"
+                    disabled={pushLoading}
+                    onClick={handleDisablePush}
+                    className="min-h-[44px] px-4 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-[#17365C] hover:bg-slate-50 disabled:opacity-60"
+                  >
+                    {pushLoading ? 'Actualizando...' : 'Desactivar en este navegador'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={pushLoading || !isPushSupported()}
+                    onClick={handleEnablePush}
+                    className="min-h-[46px] px-4 rounded-xl bg-[#2478D4] text-white text-xs sm:text-sm font-bold hover:bg-[#1c64b5] flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    <Bell className="w-4 h-4" />
+                    {pushLoading ? 'Activando...' : 'Activar notificaciones push'}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  disabled={testingPush || !isPushSupported()}
+                  onClick={handleTestPush}
+                  className="min-h-[46px] px-4 rounded-xl bg-white border border-[#2478D4]/35 text-xs sm:text-sm font-bold text-[#2478D4] hover:bg-[#F7F9FC] flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  {testingPush ? 'Enviando prueba...' : 'Probar alerta ahora'}
+                </button>
+              </div>
+
+              {!isPushSupported() && (
+                <p className="text-xs text-[#9b6010]">
+                  En iPhone primero guarda la app en tu pantalla de inicio (Compartir → Agregar a inicio) para activar las notificaciones push.
+                </p>
+              )}
+
+              {pushFeedback && (
+                <div
+                  className={`rounded-xl px-3 py-2.5 text-xs font-semibold space-y-1.5 ${
+                    pushFeedback.tone === 'ok'
+                      ? 'bg-[#24A56A]/10 border border-[#24A56A]/25 text-[#177046]'
+                      : 'bg-white border border-[#E45858]/30 text-[#9e2a2a]'
+                  }`}
+                >
+                  <p>{pushFeedback.text}</p>
+                  {pushFeedback.needsDirectTab && typeof window !== 'undefined' && (
+                    <a
+                      href={window.location.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-bold text-[#2478D4] hover:underline"
+                    >
+                      Abrir en una pestaña directa
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  )}
+                </div>
+              )}
+
+              <div className="pt-1 border-t border-[#2478D4]/15 flex items-center justify-between gap-2">
+                <span className="text-[11px] text-[#243247]/75">
+                  Horarios de recordatorio y avisos de curación
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenNotifications();
+                  }}
+                  className="text-xs font-bold text-[#2478D4] hover:underline whitespace-nowrap shrink-0"
+                >
+                  Personalizar horarios
+                </button>
+              </div>
             </div>
           </section>
 

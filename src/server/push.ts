@@ -129,8 +129,8 @@ export async function sendWebPushToUser(
 
 export async function sendTestPushNotification(userId: number, childName = 'Cristopher') {
   const pushed = await sendWebPushToUser(userId, {
-    title: `💙 Aviso de prueba · ${childName}`,
-    body: `Así llegarán los avisos de medicinas y curaciones de ${childName} a este celular.`,
+    title: `💊 Alerta instantánea · ${childName}`,
+    body: `Así recibirán papá y mamá las alertas de medicamentos y curaciones de ${childName} en este navegador.`,
     tag: `test-push-${Date.now()}`,
     url: '/?panel=notificaciones',
   });

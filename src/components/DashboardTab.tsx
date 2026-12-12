@@ -12,6 +12,8 @@ import {
   Square,
   BellRing,
   Heart,
+  Sun,
+  ClipboardCheck,
 } from 'lucide-react';
 import type { ComputedDoseSlot, FamilyState, PendingSyncAction } from '../types/app';
 import {
@@ -205,12 +207,16 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     window.speechSynthesis.speak(utterance);
   };
 
+  const hasAnyMedPlan = activeMeds.length > 0 || unconfirmedMeds.length > 0;
+
   const treatmentStatusText =
     unconfirmedMeds.length > 0 && activeMeds.length === 0
       ? 'Falta poner los horarios'
-      : pendingToday.some((s) => s.state === 'overdue')
-        ? 'Hay una medicina pendiente'
-        : 'Todo va al día';
+      : activeMeds.length === 0
+        ? 'Día tranquilo · Sin medicinas activas'
+        : pendingToday.some((s) => s.state === 'overdue')
+          ? 'Hay una medicina pendiente'
+          : 'Todo va al día';
 
   return (
     <div className="space-y-6">
@@ -221,11 +227,13 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             <p className="text-sm font-semibold text-[#2478D4]">
               {treatmentStatusText}
             </p>
-            <h2 className="text-2xl sm:text-3xl font-bold text-[#17365C] tracking-tight mt-0.5">
+            <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#17365C] tracking-tight mt-0.5 [text-wrap:balance]">
               Hola, estamos cuidando de {family.child.name}
             </h2>
             <p className="text-sm text-[#243247]/80 mt-1">
-              Día {currentDayDisplay} de {maxDuration} del tratamiento · Toca un botón cuando termines una tarea.
+              {hasAnyMedPlan
+                ? `Día ${currentDayDisplay} de ${maxDuration} del tratamiento · Toca un botón cuando termines una tarea.`
+                : 'Espacio listo y tranquilo · Puedes anotar curaciones, guardar fotos o agregar medicinas cuando lo necesites.'}
             </p>
           </div>
           <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0">
@@ -252,12 +260,14 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               )}
             </button>
 
-            <div className="text-right">
-              <p className="text-xs text-slate-500">Avance</p>
-              <p className="font-mono tabular-nums text-2xl font-bold text-[#17365C]">
-                {progressPct}%
-              </p>
-            </div>
+            {hasAnyMedPlan && (
+              <div className="text-right">
+                <p className="text-xs text-slate-500">Avance</p>
+                <p className="font-mono tabular-nums text-2xl font-bold text-[#17365C]">
+                  {progressPct}%
+                </p>
+              </div>
+            )}
           </div>
         </div>
 
@@ -267,14 +277,18 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           </p>
         )}
 
-        <div className="mt-4">
-          <div className="h-2.5 w-full rounded-full bg-[#EAF3FF] overflow-hidden">
-            <div
-              className="h-full rounded-full bg-[#2478D4] transition-all duration-300"
-              style={{ width: `${progressPct}%` }}
-            />
+        {hasAnyMedPlan ? (
+          <div className="mt-4">
+            <div className="h-2.5 w-full rounded-full bg-[#EAF3FF] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#2478D4] transition-all duration-300"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="mt-4 border-t border-slate-100" />
+        )}
 
         {/* Single primary focal action: What needs attention RIGHT NOW */}
         {unconfirmedMeds.length > 0 ? (
@@ -412,20 +426,56 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           </div>
 
           {orderedSlots.length === 0 ? (
-            <div className="rounded-2xl bg-white border border-slate-200/80 p-6 text-center">
-              <Pill className="w-9 h-9 text-[#2478D4] mx-auto mb-2" />
-              <p className="text-base font-bold text-[#17365C]">
-                Todavía no hay medicinas programadas para hoy
+            <div className="rounded-3xl bg-white border border-slate-200/80 shadow-xs p-7 sm:p-9 text-center">
+              <div
+                className={`w-16 h-16 rounded-2xl mx-auto mb-4 flex items-center justify-center ${
+                  unconfirmedMeds.length > 0
+                    ? 'bg-[#F2A43A]/15 text-[#b97316]'
+                    : 'bg-[#EAF3FF] text-[#2478D4]'
+                }`}
+              >
+                {unconfirmedMeds.length > 0 ? (
+                  <Clock className="w-8 h-8" />
+                ) : activeMeds.length === 0 ? (
+                  <Sun className="w-8 h-8" />
+                ) : (
+                  <Pill className="w-8 h-8" />
+                )}
+              </div>
+
+              <h4 className="font-display text-xl sm:text-2xl font-semibold text-[#17365C] [text-wrap:balance]">
+                {unconfirmedMeds.length > 0
+                  ? 'Falta elegir las horas del día'
+                  : activeMeds.length === 0
+                    ? 'Sin medicinas activas por ahora'
+                    : 'Hoy no hay tomas programadas'}
+              </h4>
+
+              <p className="text-sm text-[#243247]/75 mt-2 max-w-md mx-auto leading-relaxed">
+                {unconfirmedMeds.length > 0
+                  ? `Confirma a qué hora toma ${family.child.name} cada medicina para ver aquí los recordatorios del día.`
+                  : activeMeds.length === 0
+                    ? `Todo está tranquilo para ${family.child.name}. Cuando el pediatra indique una medicina, agrégala para llevar el control juntos.`
+                    : `Las medicinas registradas no tienen dosis programadas para esta fecha.`}
               </p>
-              <p className="text-sm text-slate-500 mt-1 max-w-sm mx-auto">
-                Entra a Medicinas para elegir las horas a las que Cris debe tomar cada jarabe.
-              </p>
+
               <button
                 type="button"
                 onClick={() => onNavigateTab('medicamentos')}
-                className="mt-4 min-h-[48px] px-5 py-2.5 rounded-xl bg-[#2478D4] text-white text-sm font-semibold hover:bg-[#1c64b5] transition-colors"
+                className={`mt-5 min-h-[48px] px-6 py-3 rounded-xl text-sm font-bold transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap ${
+                  unconfirmedMeds.length > 0
+                    ? 'bg-[#17365C] hover:bg-[#1e4675] text-white'
+                    : 'bg-[#2478D4] hover:bg-[#1c64b5] text-white'
+                }`}
               >
-                Ver medicinas
+                <span>
+                  {unconfirmedMeds.length > 0
+                    ? 'Poner horarios ahora'
+                    : activeMeds.length === 0
+                      ? 'Agregar medicina'
+                      : 'Ver plan de medicinas'}
+                </span>
+                <ArrowRight className="w-4 h-4" />
               </button>
             </div>
           ) : (
@@ -560,13 +610,21 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-2xl bg-[#F7F9FC] p-3.5 border border-slate-200/60">
                 <p className="text-xs text-slate-500">Ya dadas</p>
-                <p className="font-mono tabular-nums text-2xl font-bold text-[#24A56A] mt-1">
+                <p
+                  className={`font-mono tabular-nums text-2xl font-bold mt-1 ${
+                    administeredToday.length > 0 ? 'text-[#24A56A]' : 'text-slate-400'
+                  }`}
+                >
                   {administeredToday.length}
                 </p>
               </div>
               <div className="rounded-2xl bg-[#F7F9FC] p-3.5 border border-slate-200/60">
                 <p className="text-xs text-slate-500">Faltan hoy</p>
-                <p className="font-mono tabular-nums text-2xl font-bold text-[#F2A43A] mt-1">
+                <p
+                  className={`font-mono tabular-nums text-2xl font-bold mt-1 ${
+                    pendingToday.length > 0 ? 'text-[#F2A43A]' : 'text-slate-400'
+                  }`}
+                >
                   {pendingToday.length}
                 </p>
               </div>
@@ -612,7 +670,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   className="w-14 h-14 rounded-xl object-cover shrink-0 bg-slate-200"
                 />
               ) : (
-                <div className="w-14 h-14 rounded-xl bg-[#EAF3FF] flex items-center justify-center text-[#2478D4] shrink-0">
+                <div className="w-14 h-14 rounded-xl border border-dashed border-[#2478D4]/30 bg-[#EAF3FF]/60 flex items-center justify-center text-[#2478D4] shrink-0">
                   <Camera className="w-5 h-5" />
                 </div>
               )}
@@ -624,7 +682,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                   </p>
                 ) : (
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Aún no hay fotos guardadas
+                    Toca para tomar la primera foto
                   </p>
                 )}
               </div>
@@ -673,9 +731,17 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             </div>
 
             {recentAudit.length === 0 ? (
-              <p className="text-sm text-slate-500 py-2">
-                Todavía no hay movimientos anotados.
-              </p>
+              <div className="rounded-2xl bg-[#F7F9FC] border border-slate-200/60 p-5 text-center space-y-2">
+                <div className="w-11 h-11 rounded-2xl bg-[#EAF3FF] text-[#2478D4] mx-auto flex items-center justify-center">
+                  <ClipboardCheck className="w-5 h-5" />
+                </div>
+                <p className="text-sm font-bold text-[#17365C]">
+                  Sin movimientos por ahora
+                </p>
+                <p className="text-xs text-slate-500 leading-relaxed max-w-xs mx-auto">
+                  Cada dosis, curación o foto que guarden papá o mamá aparecerá aquí al instante.
+                </p>
+              </div>
             ) : (
               <div className="divide-y divide-slate-100">
                 {recentAudit.map((item) => (

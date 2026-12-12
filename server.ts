@@ -24,7 +24,10 @@ import {
   updateSettings,
   uploadWoundPhoto,
 } from './src/server/familyService.ts';
-import { verifySignedPhotoToken } from './src/server/photoSigning.ts';
+import {
+  initPhotoSigningSecret,
+  verifySignedPhotoToken,
+} from './src/server/photoSigning.ts';
 import { getVapidKeys, runReminderSweep, sendTestPushNotification } from './src/server/push.ts';
 import { attachWebSocketServer } from './src/server/realtime.ts';
 
@@ -40,6 +43,7 @@ function handleRouteError(res: express.Response, error: unknown) {
 }
 
 async function startServer() {
+  await initPhotoSigningSecret();
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '10mb' }));

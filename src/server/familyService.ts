@@ -140,7 +140,7 @@ export async function getBootstrapState(uid: string, email: string, fullName?: s
     return { profile, family: null };
   }
 
-  const members = await db
+  const membersRaw = await db
     .select({
       id: familyMembers.id,
       userId: profiles.id,
@@ -153,6 +153,25 @@ export async function getBootstrapState(uid: string, email: string, fullName?: s
     .from(familyMembers)
     .innerJoin(profiles, eq(familyMembers.userId, profiles.id))
     .where(eq(familyMembers.familyGroupId, group.id));
+
+  const memberIds = membersRaw.map((m) => m.userId);
+  const activeMemberSubs =
+    memberIds.length > 0
+      ? await db
+          .select({ userId: notificationSubscriptions.userId })
+          .from(notificationSubscriptions)
+          .where(
+            and(
+              inArray(notificationSubscriptions.userId, memberIds),
+              eq(notificationSubscriptions.active, true),
+            ),
+          )
+      : [];
+  const activePushUserIds = new Set(activeMemberSubs.map((s) => s.userId));
+  const members = membersRaw.map((m) => ({
+    ...m,
+    hasPushSubscription: activePushUserIds.has(m.userId),
+  }));
 
   const [child] = await db
     .select()
@@ -832,6 +851,57 @@ export async function registerDose(params: {
     scheduledAt: params.scheduledAt,
     by: actor?.fullName,
   });
+
+  // Notify other caregivers immediately via Web Push and in-app banner
+  void (async () => {
+    try {
+      const [childRow] = await db
+        .select({ name: children.name })
+        .from(children)
+        .where(eq(children.id, medRow.med.childId))
+        .limit(1);
+      const childShort = childRow?.name?.split(' ')[0] || 'Cristopher';
+      const actorName = actor?.fullName || 'El otro cuidador';
+      const statusText =
+        params.status === 'administered'
+          ? 'ya administró'
+          : params.status === 'delayed'
+            ? 'registró con retraso'
+            : 'marcó como omitida';
+      const title = `💊 ${actorName} ${statusText} ${medRow.med.name}`;
+      const body = `Para ${childShort}: ${medRow.med.dose} ${medRow.med.unit} (horario ${params.scheduledAt.slice(11, 16)}).`;
+
+      const otherMembers = await db
+        .select({
+          profile: profiles,
+          role: familyMembers.role,
+        })
+        .from(familyMembers)
+        .innerJoin(profiles, eq(familyMembers.userId, profiles.id))
+        .where(eq(familyMembers.familyGroupId, group.id));
+
+      for (const m of otherMembers) {
+        if (m.profile.id === params.profileId) continue;
+        if (!m.profile.notificationsEnabled || !m.profile.medNotificationsEnabled) continue;
+
+        await sendWebPushToUser(m.profile.id, {
+          title,
+          body,
+          tag: `dose-instant-${params.medicationId}-${params.scheduledAt}`,
+          url: '/',
+        });
+
+        broadcastToFamily(group.id, 'reminder:alert', {
+          kind: 'dose_registered',
+          targetRole: m.role,
+          title,
+          body,
+        });
+      }
+    } catch (notifyErr) {
+      console.error('Instant dose push notification error:', notifyErr);
+    }
+  })();
 
   return inserted;
 }

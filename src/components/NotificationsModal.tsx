@@ -11,8 +11,10 @@ import {
 import type { FamilyState, Profile } from '../types/app';
 import { authFetch } from '../lib/firebase';
 import {
+  getBrowserPushPermission,
   isPushSupported,
   subscribeToWebPush,
+  triggerPushTest,
   unsubscribeFromWebPush,
 } from '../lib/pushClient';
 
@@ -41,18 +43,22 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
+  const [permission, setPermission] = useState(() => getBrowserPushPermission());
+
   const handleEnablePush = async () => {
     setPushLoading(true);
     setPushStatus(null);
     try {
       const result = await subscribeToWebPush();
+      setPermission(getBrowserPushPermission());
       if (result.ok) {
-        setPushStatus('Listo. Este celular ya puede recibir avisos incluso con la pantalla apagada.');
+        setPushStatus('Listo. Este navegador ya puede recibir alertas instantáneas incluso en segundo plano.');
         await onRefresh();
       } else {
-        setPushStatus(result.reason || 'No se pudieron activar los avisos en este celular.');
+        setPushStatus(result.reason || 'No se pudieron activar los avisos en este navegador.');
       }
     } catch {
+      setPermission(getBrowserPushPermission());
       setPushStatus('No pudimos activar los avisos. Revisa los permisos del navegador.');
     } finally {
       setPushLoading(false);
@@ -64,7 +70,8 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
     setPushStatus(null);
     try {
       await unsubscribeFromWebPush();
-      setPushStatus('Avisos apagados en este celular.');
+      setPermission(getBrowserPushPermission());
+      setPushStatus('Avisos apagados en este navegador.');
       await onRefresh();
     } finally {
       setPushLoading(false);
@@ -75,21 +82,11 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
     setTestingPush(true);
     setPushStatus(null);
     try {
-      const res = await authFetch('/api/push/test', {
-        method: 'POST',
-        body: JSON.stringify({ childName: family.child.name }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'No se pudo enviar la prueba.');
-      if (data.pushed) {
-        setPushStatus('¡Listo! Revisa el aviso que acaba de llegar a tu celular.');
-      } else if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-        new Notification(`💙 Aviso de prueba · ${family.child.name}`, {
-          body: `Así te avisaremos cuando toque medicina o curación de ${family.child.name}.`,
-        });
-        setPushStatus('Mostramos un aviso local. Toca "Activar avisos en este celular" para recibirlos también con la app cerrada.');
-      } else {
-        setPushStatus('Primero toca el botón azul "Activar avisos en este celular".');
+      const result = await triggerPushTest(family.child.name);
+      setPermission(getBrowserPushPermission());
+      setPushStatus(result.message);
+      if (result.needsRefresh) {
+        await onRefresh();
       }
     } catch {
       setPushStatus('No se pudo enviar el aviso de prueba.');
@@ -177,10 +174,18 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
               </div>
               <span
                 className={`text-xs font-semibold ${
-                  family.hasPushSubscription ? 'text-[#24A56A]' : 'text-[#b97316]'
+                  permission === 'denied'
+                    ? 'text-[#E45858]'
+                    : family.hasPushSubscription && permission === 'granted'
+                      ? 'text-[#24A56A]'
+                      : 'text-[#b97316]'
                 }`}
               >
-                {family.hasPushSubscription ? 'Activados' : 'Sin activar'}
+                {permission === 'denied'
+                  ? 'Bloqueados'
+                  : family.hasPushSubscription && permission === 'granted'
+                    ? 'Activados'
+                    : 'Sin activar'}
               </span>
             </div>
 
