@@ -5,45 +5,52 @@ import { systemConfig } from '../db/schema.ts';
 
 const runtimeFallbackSecret = crypto.randomBytes(32).toString('hex');
 let dbPersistedSecret: string | null = null;
+let initPromise: Promise<void> | null = null;
 
-export async function initPhotoSigningSecret(): Promise<void> {
-  const envSecret = process.env['PHOTO_SIGNING_SECRET']?.trim();
-  if (envSecret && envSecret.length >= 16) {
-    dbPersistedSecret = envSecret;
-    return;
-  }
+export function initPhotoSigningSecret(): Promise<void> {
+  if (initPromise) return initPromise;
 
-  try {
-    const existing = await db
-      .select()
-      .from(systemConfig)
-      .where(eq(systemConfig.key, 'photo_signing_secret'))
-      .limit(1);
-
-    if (existing[0]?.value && existing[0].value.length >= 16) {
-      dbPersistedSecret = existing[0].value;
+  initPromise = (async () => {
+    const envSecret = process.env['PHOTO_SIGNING_SECRET']?.trim();
+    if (envSecret && envSecret.length >= 16) {
+      dbPersistedSecret = envSecret;
       return;
     }
 
-    const generated = crypto.randomBytes(32).toString('hex');
-    await db
-      .insert(systemConfig)
-      .values({
-        key: 'photo_signing_secret',
-        value: generated,
-      })
-      .onConflictDoNothing();
+    try {
+      const existing = await db
+        .select()
+        .from(systemConfig)
+        .where(eq(systemConfig.key, 'photo_signing_secret'))
+        .limit(1);
 
-    const reloaded = await db
-      .select()
-      .from(systemConfig)
-      .where(eq(systemConfig.key, 'photo_signing_secret'))
-      .limit(1);
+      if (existing[0]?.value && existing[0].value.length >= 16) {
+        dbPersistedSecret = existing[0].value;
+        return;
+      }
 
-    dbPersistedSecret = reloaded[0]?.value || generated;
-  } catch (error) {
-    console.error('Could not persist photo signing secret in DB, using runtime secret:', error);
-  }
+      const generated = crypto.randomBytes(32).toString('hex');
+      await db
+        .insert(systemConfig)
+        .values({
+          key: 'photo_signing_secret',
+          value: generated,
+        })
+        .onConflictDoNothing();
+
+      const reloaded = await db
+        .select()
+        .from(systemConfig)
+        .where(eq(systemConfig.key, 'photo_signing_secret'))
+        .limit(1);
+
+      dbPersistedSecret = reloaded[0]?.value || generated;
+    } catch (error) {
+      console.error('Could not persist photo signing secret in DB, using runtime secret:', error);
+    }
+  })();
+
+  return initPromise;
 }
 
 function getSigningSecret(): string {

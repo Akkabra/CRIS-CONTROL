@@ -17,6 +17,7 @@ import {
   auth,
   authFetch,
   consumeGoogleRedirectResult,
+  logOut,
   wasGoogleRedirectPending,
   type MappedGoogleAuthError,
 } from './lib/firebase';
@@ -176,33 +177,64 @@ export default function App() {
   }, []);
 
   const fetchBootstrap = useCallback(async () => {
-    if (!auth.currentUser) return;
+    const user = auth.currentUser;
+    if (!user) return;
     setLoadingData(true);
     setLoadError(null);
-    try {
-      const res = await authFetch('/api/bootstrap');
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || 'No se pudo cargar la información.');
-      }
-      const data = (await res.json()) as BootstrapResponse;
-      setState(data);
-      saveCachedBootstrap(auth.currentUser.uid, data);
 
-      if (pendingInviteToken && data.family) {
-        window.history.replaceState({}, '', '/');
-      }
-    } catch (err: unknown) {
-      if (!navigator.onLine) {
-        const cached = loadCachedBootstrap(auth.currentUser.uid);
-        if (cached) {
-          setState(cached);
-          return;
+    const retryDelays = [700, 1500];
+    let lastErrorMessage = 'No pudimos conectar con el servidor. Toca Reintentar en unos segundos.';
+
+    try {
+      for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+        try {
+          const res = await authFetch('/api/bootstrap');
+          if (res.ok) {
+            const data = (await res.json()) as BootstrapResponse;
+            setState(data);
+            saveCachedBootstrap(user.uid, data);
+
+            if (pendingInviteToken && data.family) {
+              window.history.replaceState({}, '', '/');
+            }
+            return;
+          }
+
+          const errData = (await res.json().catch(() => ({}))) as { error?: string };
+          if (res.status >= 500 && attempt < retryDelays.length) {
+            await new Promise((r) => window.setTimeout(r, retryDelays[attempt]));
+            continue;
+          }
+
+          if (res.status === 401) {
+            lastErrorMessage =
+              errData.error || 'Tu sesión venció. Cierra sesión y vuelve a entrar con Google.';
+          } else if (res.status >= 500) {
+            lastErrorMessage =
+              errData.error ||
+              'El servidor está terminando de iniciar. Toca Reintentar en un momento.';
+          } else {
+            lastErrorMessage = errData.error || 'No se pudo cargar la información.';
+          }
+          break;
+        } catch (err: unknown) {
+          if (attempt < retryDelays.length && navigator.onLine) {
+            await new Promise((r) => window.setTimeout(r, retryDelays[attempt]));
+            continue;
+          }
+          lastErrorMessage =
+            err instanceof Error && err.message && !err.message.includes('Failed to fetch')
+              ? err.message
+              : 'Error de conexión al cargar los datos. Revisa tu internet e intenta de nuevo.';
         }
       }
-      setLoadError(
-        err instanceof Error ? err.message : 'Error de conexión al cargar los datos.',
-      );
+
+      const cached = loadCachedBootstrap(user.uid);
+      if (cached) {
+        setState(cached);
+        return;
+      }
+      setLoadError(lastErrorMessage);
     } finally {
       setLoadingData(false);
     }
@@ -460,13 +492,22 @@ export default function App() {
         <div className="max-w-md w-full rounded-3xl bg-white p-6 border border-slate-200 text-center space-y-4">
           <BrandGlassesMark className="h-10 w-auto mx-auto" />
           <p className="text-sm text-[#E45858] font-medium">{loadError}</p>
-          <button
-            type="button"
-            onClick={() => void fetchBootstrap()}
-            className="min-h-[44px] px-5 rounded-xl bg-[#2478D4] text-white text-sm font-semibold"
-          >
-            Reintentar
-          </button>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => void fetchBootstrap()}
+              className="w-full sm:w-auto min-h-[46px] px-5 rounded-xl bg-[#2478D4] text-white text-sm font-semibold hover:bg-[#1c64b5] transition-colors"
+            >
+              Reintentar
+            </button>
+            <button
+              type="button"
+              onClick={() => void logOut()}
+              className="w-full sm:w-auto min-h-[46px] px-5 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50 transition-colors"
+            >
+              Cerrar sesión
+            </button>
+          </div>
         </div>
       </div>
     );

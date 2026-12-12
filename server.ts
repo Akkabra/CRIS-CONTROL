@@ -43,7 +43,6 @@ function handleRouteError(res: express.Response, error: unknown) {
 }
 
 async function startServer() {
-  await initPhotoSigningSecret();
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '10mb' }));
@@ -54,6 +53,7 @@ async function startServer() {
 
   app.get('/api/bootstrap', requireAuth, async (req: AuthRequest, res) => {
     try {
+      await initPhotoSigningSecret();
       const uid = req.user!.uid;
       const email = req.user!.email ?? '';
       const name = typeof req.user!.name === 'string' ? req.user!.name : undefined;
@@ -312,6 +312,7 @@ async function startServer() {
 
   app.get('/api/photos/signed/:id', async (req, res) => {
     try {
+      await initPhotoSigningSecret();
       const photoId = Number(req.params['id']);
       if (!Number.isInteger(photoId)) {
         res.status(400).send('Invalid photo ID');
@@ -448,7 +449,8 @@ async function startServer() {
 
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`Cris Control Medicamentos listening on http://0.0.0.0:${PORT}`);
-    // Start scheduled reminder sweep after server starts (never on module load)
+    // Initialize signing secret and start reminder sweep asynchronously after binding port
+    void initPhotoSigningSecret();
     setInterval(() => {
       void runReminderSweep();
     }, 60_000);
