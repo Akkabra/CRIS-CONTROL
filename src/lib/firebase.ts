@@ -255,7 +255,7 @@ export async function authFetch(input: string, init: RequestInit = {}): Promise<
   const executeWithToken = async (forceRefresh: boolean) => {
     const token = await user.getIdToken(forceRefresh);
     const headers = new Headers(init.headers);
-    headers.set('Authorization', `Bearer ${token}`);
+    headers.set('X-Firebase-Auth', token);
     if (typeof init.body === 'string' && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
     }

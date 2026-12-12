@@ -11,15 +11,23 @@ export const requireAuth = async (
   res: Response,
   next: NextFunction,
 ): Promise<void> => {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'No autorizado: falta el token de sesión' });
-    return;
-  }
+  const xFirebaseAuth = req.headers['x-firebase-auth'];
+  const customToken =
+    typeof xFirebaseAuth === 'string'
+      ? xFirebaseAuth.trim()
+      : Array.isArray(xFirebaseAuth)
+        ? (xFirebaseAuth[0] || '').trim()
+        : '';
 
-  const token = authHeader.slice('Bearer '.length).trim();
+  const authHeader = req.headers.authorization;
+  const bearerToken =
+    authHeader && authHeader.startsWith('Bearer ')
+      ? authHeader.slice('Bearer '.length).trim()
+      : '';
+
+  const token = customToken || bearerToken;
   if (!token) {
-    res.status(401).json({ error: 'No autorizado: token vacío' });
+    res.status(401).json({ error: 'No autorizado: falta el token de sesión' });
     return;
   }
 

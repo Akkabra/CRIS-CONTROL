@@ -214,7 +214,8 @@ export default function App() {
               errData.error ||
               'El servidor está terminando de iniciar. Toca Reintentar en un momento.';
           } else {
-            lastErrorMessage = errData.error || 'No se pudo cargar la información.';
+            lastErrorMessage =
+              errData.error || `No se pudo cargar la información (código ${res.status}).`;
           }
           break;
         } catch (err: unknown) {
