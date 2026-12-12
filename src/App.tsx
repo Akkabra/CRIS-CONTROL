@@ -128,8 +128,10 @@ export default function App() {
         setWsConnected(false);
       } else {
         setRedirectError(null);
-        const cached = loadCachedBootstrap(user.uid);
-        if (cached) setState(cached);
+        if (!navigator.onLine) {
+          const cached = loadCachedBootstrap(user.uid);
+          if (cached) setState(cached);
+        }
         setPendingQueue(loadPendingQueue(user.uid));
       }
     };
@@ -201,6 +203,7 @@ export default function App() {
     const retryDelays = [700, 1500];
     let lastErrorMessage = 'No pudimos conectar con el servidor. Toca Reintentar en unos segundos.';
     let swResetAttempted = false;
+    let shouldAllowOfflineCache = !navigator.onLine;
 
     try {
       for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
@@ -217,6 +220,7 @@ export default function App() {
             return;
           }
 
+          shouldAllowOfflineCache = false;
           const errData = (await res.json().catch(() => ({}))) as { error?: string };
           if (res.status >= 500 && attempt < retryDelays.length) {
             await new Promise((r) => window.setTimeout(r, retryDelays[attempt]));
@@ -252,6 +256,7 @@ export default function App() {
           }
           break;
         } catch (err: unknown) {
+          shouldAllowOfflineCache = true;
           if (attempt < retryDelays.length && navigator.onLine) {
             await new Promise((r) => window.setTimeout(r, retryDelays[attempt]));
             continue;
@@ -263,10 +268,12 @@ export default function App() {
         }
       }
 
-      const cached = loadCachedBootstrap(user.uid);
-      if (cached) {
-        setState(cached);
-        return;
+      if (shouldAllowOfflineCache) {
+        const cached = loadCachedBootstrap(user.uid);
+        if (cached) {
+          setState(cached);
+          return;
+        }
       }
       setLoadError(lastErrorMessage);
     } finally {
@@ -312,7 +319,7 @@ export default function App() {
     }
   }, [firebaseUser, isOnline, pendingQueue.length, flushSyncQueue]);
 
-  // WebSocket real-time synchronization
+  // WebSocket real-time synchronization with automatic polling fallback for serverless hosts
   useEffect(() => {
     if (!firebaseUser || !state?.family || !isOnline) {
       wsRef.current?.close();
@@ -323,6 +330,17 @@ export default function App() {
 
     let cancelled = false;
     let reconnectTimer: number | undefined;
+    let pollTimer: number | undefined;
+    let consecutiveFailures = 0;
+
+    const startPollingFallback = () => {
+      if (pollTimer) return;
+      pollTimer = window.setInterval(() => {
+        if (!cancelled && navigator.onLine && document.visibilityState === 'visible') {
+          void fetchBootstrap();
+        }
+      }, 25000);
+    };
 
     const connectWs = async () => {
       try {
@@ -331,8 +349,15 @@ export default function App() {
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
         wsRef.current = ws;
+        let opened = false;
 
         ws.onopen = () => {
+          opened = true;
+          consecutiveFailures = 0;
+          if (pollTimer) {
+            window.clearInterval(pollTimer);
+            pollTimer = undefined;
+          }
           ws.send(JSON.stringify({ type: 'auth', token }));
         };
 
@@ -366,20 +391,36 @@ export default function App() {
 
         ws.onclose = () => {
           setWsConnected(false);
-          if (!cancelled && navigator.onLine) {
-            reconnectTimer = window.setTimeout(connectWs, 4000);
+          if (cancelled || !navigator.onLine) return;
+          if (!opened) {
+            consecutiveFailures += 1;
           }
+          if (consecutiveFailures >= 2) {
+            startPollingFallback();
+            return;
+          }
+          reconnectTimer = window.setTimeout(connectWs, 4000);
         };
       } catch {
         setWsConnected(false);
+        startPollingFallback();
       }
     };
 
     void connectWs();
 
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) {
+        void fetchBootstrap();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
     return () => {
       cancelled = true;
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      if (pollTimer) window.clearInterval(pollTimer);
+      document.removeEventListener('visibilitychange', handleVisibility);
       wsRef.current?.close();
       wsRef.current = null;
     };
